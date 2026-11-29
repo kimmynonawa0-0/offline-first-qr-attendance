@@ -386,24 +386,28 @@ const server = http.createServer(async (request, response) => {
     }
     if (request.method === 'POST' && request.url === '/auth/admin/recovery-code') {
       const account = await organizerForRequest(request);
-      if (!isManager(account) || account.id !== MANAGER_USERNAME) return send(403, { error: 'Only the signed-in system manager can create a recovery code.' });
+      if (!isManager(account)) return send(403, { error: 'Only a signed-in system administrator can create a recovery code.' });
       const recoveryCode = createManagerRecoveryCode();
       await pool.query(`INSERT INTO manager_recovery_codes (manager_id, code_hash)
         VALUES ($1, $2) ON CONFLICT (manager_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, created_at = NOW()`,
-      [MANAGER_USERNAME, hashManagerRecoveryCode(recoveryCode)]);
+      [account.id, hashManagerRecoveryCode(recoveryCode)]);
       return send(200, { recoveryCode });
     }
     if (request.method === 'POST' && request.url === '/auth/admin/password-reset') {
       if (typeof body.username !== 'string' || typeof body.recoveryCode !== 'string' || typeof body.newPassword !== 'string') {
         return send(400, { error: 'Username, recovery code, and new password are required.' });
       }
-      if (body.username.trim() !== MANAGER_USERNAME) return send(401, { error: 'The username or recovery code is invalid.' });
+      const username = body.username.trim();
+      if (!username) return send(401, { error: 'The username or recovery code is invalid.' });
       if (body.newPassword.trim().length < 12) return send(400, { error: 'Use at least 12 characters for your new password.' });
 
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        const stored = await client.query('SELECT code_hash FROM manager_recovery_codes WHERE manager_id = $1 FOR UPDATE', [MANAGER_USERNAME]);
+        const stored = await client.query(`SELECT o.id, c.code_hash
+          FROM organizers o JOIN manager_recovery_codes c ON c.manager_id = o.id
+          WHERE o.id = $1 AND o.access_level = 'manager' AND o.enabled = TRUE
+          FOR UPDATE OF o, c`, [username]);
         if (!stored.rows[0] || !managerRecoveryCodeMatches(body.recoveryCode, stored.rows[0].code_hash)) {
           await client.query('ROLLBACK');
           return send(401, { error: 'The username or recovery code is invalid.' });
@@ -411,10 +415,10 @@ const server = http.createServer(async (request, response) => {
         const salt = randomBytes(16).toString('hex');
         const hash = await passwordHashAsync(body.newPassword, salt);
         await client.query(`UPDATE organizers SET salt = $2, password_hash = $3,
-          credential_initialized = TRUE, must_change_password = FALSE WHERE id = $1 AND access_level = 'manager'`,
-        [MANAGER_USERNAME, salt, hash]);
-        await client.query('DELETE FROM organizer_sessions WHERE organizer_id = $1', [MANAGER_USERNAME]);
-        await client.query('DELETE FROM manager_recovery_codes WHERE manager_id = $1', [MANAGER_USERNAME]);
+          credential_initialized = TRUE, must_change_password = FALSE WHERE id = $1 AND access_level = 'manager' AND enabled = TRUE`,
+        [username, salt, hash]);
+        await client.query('DELETE FROM organizer_sessions WHERE organizer_id = $1', [username]);
+        await client.query('DELETE FROM manager_recovery_codes WHERE manager_id = $1', [username]);
         await client.query('COMMIT');
       } catch (error) {
         await client.query('ROLLBACK');
