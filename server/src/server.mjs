@@ -286,7 +286,7 @@ const server = http.createServer(async (request, response) => {
       if (organizer.rows[0]) {
         const profile = await pool.query('SELECT enabled, access_level, name, section FROM organizers WHERE id = $1', [loginIdentifier]);
         if (profile.rows[0]?.enabled) {
-        if (managerLogin && (loginIdentifier !== MANAGER_USERNAME || profile.rows[0].access_level !== 'manager')) {
+        if (managerLogin && profile.rows[0].access_level !== 'manager') {
           return send(401, { error: 'Invalid username or password.' });
         }
         if (!managerLogin && profile.rows[0].access_level === 'manager') {
