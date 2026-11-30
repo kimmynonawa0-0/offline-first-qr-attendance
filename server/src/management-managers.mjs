@@ -6,6 +6,19 @@ export function createManagerTemporaryPassword() {
   return randomBytes(18).toString('base64url');
 }
 
+export function managerAccountActionError({ actorId, primaryId, target, action }) {
+  if (!target || target.access_level !== 'manager') return 'Administrator account was not found.';
+  if (target.id === primaryId) {
+    if (action === 'disable') return 'The primary administrator cannot be disabled.';
+    if (action === 'password-reset') return 'The primary administrator password cannot be reset from this page.';
+  }
+  if (target.id === actorId) {
+    if (action === 'disable') return 'You cannot disable your own administrator account.';
+    if (action === 'password-reset') return 'Use the Account page to change your own password.';
+  }
+  return null;
+}
+
 export function validateManagerAccount(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new Error('Administrator details must be provided.');

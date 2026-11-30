@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createManagerTemporaryPassword, validateManagerAccount } from './management-managers.mjs';
+import { createManagerTemporaryPassword, managerAccountActionError, validateManagerAccount } from './management-managers.mjs';
 
 test('administrator temporary passwords are strong and unique', () => {
   const first = createManagerTemporaryPassword();
@@ -45,4 +45,28 @@ test('administrator account form rejects oversized and multiline fields', () => 
   assert.throws(() => validateManagerAccount({ username: 'registrar', name: 'R'.repeat(201) }), /full name is too long/);
   assert.throws(() => validateManagerAccount({ username: 'registrar', name: 'University\nRegistrar' }), /line breaks or tabs/);
   assert.throws(() => validateManagerAccount({ username: 'registrar', name: 'University\tRegistrar' }), /line breaks or tabs/);
+});
+
+test('primary and self administrator accounts are protected from destructive actions', () => {
+  const primary = { id: 'primary', access_level: 'manager', enabled: true };
+  const registrar = { id: 'registrar', access_level: 'manager', enabled: true };
+  const action = (target, actorId, type) => managerAccountActionError({
+    actorId,
+    primaryId: primary.id,
+    target,
+    action: type,
+  });
+
+  assert.match(action(primary, registrar.id, 'disable'), /primary administrator cannot be disabled/);
+  assert.match(action(primary, registrar.id, 'password-reset'), /cannot be reset/);
+  assert.match(action(registrar, registrar.id, 'disable'), /cannot disable your own/);
+  assert.match(action(registrar, registrar.id, 'password-reset'), /Account page/);
+  assert.equal(action(registrar, primary.id, 'disable'), null);
+  assert.equal(action(registrar, primary.id, 'password-reset'), null);
+  assert.match(managerAccountActionError({
+    actorId: primary.id,
+    primaryId: primary.id,
+    target: { id: 'student', access_level: 'organizer' },
+    action: 'disable',
+  }), /not found/);
 });

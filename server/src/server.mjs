@@ -6,7 +6,7 @@ import { passwordHash, passwordMatchesAsync, passwordHashAsync, saveBatch, valid
 import { provisionRoster } from './roster.mjs';
 import { parseRosterFile } from './roster-file.mjs';
 import { validateManagedStudent } from './management-students.mjs';
-import { createManagerTemporaryPassword, validateManagerAccount } from './management-managers.mjs';
+import { createManagerTemporaryPassword, managerAccountActionError, validateManagerAccount } from './management-managers.mjs';
 import { canCreateOrganizerEvent, canImportRoster, createOrganizerSessionToken, hashSessionToken, loginClientRoleError, organizerEventDeleteError, organizerEventAssigneeIds } from './auth.mjs';
 import { normalizeEvent, normalizeEventTime } from './event-schedule.mjs';
 import { corsDecision, parseWebOrigins } from './cors.mjs';
@@ -637,6 +637,86 @@ const server = http.createServer(async (request, response) => {
         if (error.code === '23505') return send(409, { error: 'An account with this username already exists.' });
         throw error;
       } finally { client.release(); }
+    }
+    if (request.method === 'PATCH' && request.url.startsWith('/management/managers/')) {
+      const manager = await organizerForRequest(request);
+      if (!manager) return send(401, { error: 'Sign in to the management website.' });
+      if (!isManager(manager)) return send(403, { error: 'Only a system administrator can manage administrator accounts.' });
+      const encodedId = request.url.slice('/management/managers/'.length);
+      if (!encodedId || encodedId.includes('/')) return send(404, { error: 'Administrator account was not found.' });
+      const managerId = decodeURIComponent(encodedId);
+      if (typeof body.enabled !== 'boolean') return send(400, { error: 'Choose whether administrator access is enabled.' });
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const found = await client.query(`SELECT id, name, enabled, access_level
+          FROM organizers WHERE id = $1 FOR UPDATE`, [managerId]);
+        const target = found.rows[0];
+        if (!target || target.access_level !== 'manager') {
+          await client.query('ROLLBACK');
+          return send(404, { error: 'Administrator account was not found.' });
+        }
+        if (!body.enabled) {
+          const denial = managerAccountActionError({
+            actorId: manager.id, primaryId: MANAGER_USERNAME, target, action: 'disable',
+          });
+          if (denial) {
+            await client.query('ROLLBACK');
+            return send(400, { error: denial });
+          }
+        }
+        await client.query('UPDATE organizers SET enabled = $2 WHERE id = $1', [managerId, body.enabled]);
+        if (!body.enabled) {
+          await client.query('DELETE FROM organizer_sessions WHERE organizer_id = $1', [managerId]);
+          await client.query('DELETE FROM manager_recovery_codes WHERE manager_id = $1', [managerId]);
+        }
+        await writeAudit(client, manager.id, body.enabled ? 'manager_enabled' : 'manager_disabled', managerId, {});
+        await client.query('COMMIT');
+        return send(200, {
+          manager: { ...target, enabled: body.enabled, is_primary: managerId === MANAGER_USERNAME },
+        });
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+    }
+    if (request.method === 'POST' && request.url.startsWith('/management/managers/') && request.url.endsWith('/password-reset')) {
+      const manager = await organizerForRequest(request);
+      if (!manager) return send(401, { error: 'Sign in to the management website.' });
+      if (!isManager(manager)) return send(403, { error: 'Only a system administrator can reset administrator passwords.' });
+      const encodedId = request.url.slice('/management/managers/'.length, -'/password-reset'.length);
+      if (!encodedId || encodedId.includes('/')) return send(404, { error: 'Administrator account was not found.' });
+      const managerId = decodeURIComponent(encodedId);
+      const temporaryPassword = createManagerTemporaryPassword();
+      const salt = randomBytes(16).toString('hex');
+      const hash = await passwordHashAsync(temporaryPassword, salt);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const found = await client.query(`SELECT id, name, enabled, access_level
+          FROM organizers WHERE id = $1 FOR UPDATE`, [managerId]);
+        const target = found.rows[0];
+        if (!target || target.access_level !== 'manager') {
+          await client.query('ROLLBACK');
+          return send(404, { error: 'Administrator account was not found.' });
+        }
+        const denial = managerAccountActionError({
+          actorId: manager.id, primaryId: MANAGER_USERNAME, target, action: 'password-reset',
+        });
+        if (denial) {
+          await client.query('ROLLBACK');
+          return send(400, { error: denial });
+        }
+        await client.query(`UPDATE organizers SET salt = $2, password_hash = $3,
+          credential_initialized = TRUE, must_change_password = TRUE WHERE id = $1`, [managerId, salt, hash]);
+        await client.query('DELETE FROM organizer_sessions WHERE organizer_id = $1', [managerId]);
+        await client.query('DELETE FROM manager_recovery_codes WHERE manager_id = $1', [managerId]);
+        await writeAudit(client, manager.id, 'manager_password_reset', managerId, {});
+        await client.query('COMMIT');
+        return send(200, {
+          manager: { ...target, must_change_password: true, is_primary: managerId === MANAGER_USERNAME },
+          temporaryPassword,
+        });
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
     }
     if (request.method === 'POST' && request.url === '/management/students') {
       const manager = await organizerForRequest(request);
