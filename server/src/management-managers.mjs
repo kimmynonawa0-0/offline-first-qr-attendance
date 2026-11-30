@@ -1,4 +1,10 @@
+import { randomBytes } from 'node:crypto';
+
 const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;
+
+export function createManagerTemporaryPassword() {
+  return randomBytes(18).toString('base64url');
+}
 
 export function validateManagerAccount(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {

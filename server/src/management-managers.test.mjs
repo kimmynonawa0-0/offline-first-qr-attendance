@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateManagerAccount } from './management-managers.mjs';
+import { createManagerTemporaryPassword, validateManagerAccount } from './management-managers.mjs';
+
+test('administrator temporary passwords are strong and unique', () => {
+  const first = createManagerTemporaryPassword();
+  const second = createManagerTemporaryPassword();
+  assert.equal(first.length, 24);
+  assert.match(first, /^[A-Za-z0-9_-]+$/);
+  assert.notEqual(first, second);
+});
 
 test('administrator account form trims username and full name', () => {
   assert.deepEqual(validateManagerAccount({

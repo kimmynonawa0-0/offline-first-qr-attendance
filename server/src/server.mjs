@@ -6,6 +6,7 @@ import { passwordHash, passwordMatchesAsync, passwordHashAsync, saveBatch, valid
 import { provisionRoster } from './roster.mjs';
 import { parseRosterFile } from './roster-file.mjs';
 import { validateManagedStudent } from './management-students.mjs';
+import { createManagerTemporaryPassword, validateManagerAccount } from './management-managers.mjs';
 import { canCreateOrganizerEvent, canImportRoster, createOrganizerSessionToken, hashSessionToken, loginClientRoleError, organizerEventDeleteError, organizerEventAssigneeIds } from './auth.mjs';
 import { normalizeEvent, normalizeEventTime } from './event-schedule.mjs';
 import { corsDecision, parseWebOrigins } from './cors.mjs';
@@ -576,11 +577,13 @@ const server = http.createServer(async (request, response) => {
       const manager = await organizerForRequest(request);
       if (!manager) return send(401, { error: 'Sign in to the management website.' });
       if (!isManager(manager)) return send(403, { error: 'Only a system manager can use management tools.' });
-      const [students, organizers, events, attendance, audit] = await Promise.all([
+      const [students, organizers, managers, events, attendance, audit] = await Promise.all([
         pool.query('SELECT id, name, section, email, must_change_password, created_at FROM students ORDER BY created_at, id'),
         pool.query(`SELECT o.id, o.name, o.enabled, o.access_level,
           (SELECT COUNT(*)::int FROM event_organizers eo WHERE eo.organizer_id = o.id) AS assigned_events
           FROM organizers o ORDER BY o.name, o.id`),
+        pool.query(`SELECT id, name, enabled, must_change_password FROM organizers
+          WHERE access_level = 'manager' ORDER BY (id = $1) DESC, name, id`, [MANAGER_USERNAME]),
         pool.query(`SELECT e.id, e.name, e.location, e.date, e.time, e.end_time AS "end",
           COALESCE(json_agg(json_build_object('id', o.id, 'name', o.name)) FILTER (WHERE o.id IS NOT NULL), '[]') AS organizers,
           (SELECT COUNT(*)::int FROM attendance a WHERE a.event_id = e.id) AS attendance_count
@@ -592,8 +595,48 @@ const server = http.createServer(async (request, response) => {
           FROM management_audit a JOIN organizers o ON o.id = a.actor_id
           ORDER BY a.created_at DESC LIMIT 25`),
       ]);
-      return send(200, { students: students.rows, organizers: organizers.rows, events: events.rows,
-        attendanceCount: attendance.rows[0].count, audit: audit.rows });
+      return send(200, { students: students.rows, organizers: organizers.rows,
+        managers: managers.rows.map(account => ({ ...account, is_primary: account.id === MANAGER_USERNAME })),
+        events: events.rows, attendanceCount: attendance.rows[0].count, audit: audit.rows });
+    }
+    if (request.method === 'POST' && request.url === '/management/managers') {
+      const manager = await organizerForRequest(request);
+      if (!manager) return send(401, { error: 'Sign in to the management website.' });
+      if (!isManager(manager)) return send(403, { error: 'Only a system administrator can create administrator accounts.' });
+      let account;
+      try { account = validateManagerAccount(body); }
+      catch (error) { return send(400, { error: error.message }); }
+      const temporaryPassword = createManagerTemporaryPassword();
+      const salt = randomBytes(16).toString('hex');
+      const hash = await passwordHashAsync(temporaryPassword, salt);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const existingOrganizer = await client.query('SELECT id FROM organizers WHERE id = $1', [account.id]);
+        if (existingOrganizer.rowCount) {
+          await client.query('ROLLBACK');
+          return send(409, { error: 'This username already belongs to an account. Choose a different username.' });
+        }
+        const existingStudent = await client.query('SELECT 1 FROM students WHERE id = $1', [account.id]);
+        if (existingStudent.rowCount) {
+          await client.query('ROLLBACK');
+          return send(409, { error: 'This username already belongs to a student account. Choose a different username.' });
+        }
+        await client.query(`INSERT INTO organizers
+            (id, salt, password_hash, credential_initialized, access_level, enabled, name, section, must_change_password)
+          VALUES ($1, $2, $3, TRUE, 'manager', TRUE, $4, '', TRUE)`,
+        [account.id, salt, hash, account.name]);
+        await writeAudit(client, manager.id, 'manager_created', account.id, { name: account.name });
+        await client.query('COMMIT');
+        return send(201, {
+          manager: { id: account.id, name: account.name, enabled: true, must_change_password: true, is_primary: false },
+          temporaryPassword,
+        });
+      } catch (error) {
+        await client.query('ROLLBACK');
+        if (error.code === '23505') return send(409, { error: 'An account with this username already exists.' });
+        throw error;
+      } finally { client.release(); }
     }
     if (request.method === 'POST' && request.url === '/management/students') {
       const manager = await organizerForRequest(request);
