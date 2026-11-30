@@ -5,6 +5,7 @@ import { OverviewPage } from './components/Overview.jsx';
 import { RosterPage } from './components/Roster.jsx';
 import { StudentsPage } from './components/Students.jsx';
 import { OrganizersPage } from './components/Organizers.jsx';
+import { ManagersPage } from './components/Managers.jsx';
 import { EventsPage } from './components/Events.jsx';
 import { AttendancePage } from './components/Attendance.jsx';
 import { AccountPage } from './components/Account.jsx';
@@ -17,6 +18,7 @@ const PAGES = [
   ['roster', 'Roster'],
   ['students', 'Students'],
   ['organizers', 'Organizers'],
+  ['managers', 'Administrators'],
   ['events', 'Events'],
   ['attendance', 'Attendance'],
   ['account', 'Account'],
@@ -172,6 +174,7 @@ export default function App() {
       {page === 'roster' && <RosterPage token={token} overview={overview} refresh={refresh} notify={notify} />}
       {page === 'students' && <StudentsPage token={token} overview={overview} refresh={refresh} notify={notify} />}
       {page === 'organizers' && <OrganizersPage token={token} overview={overview} refresh={refresh} notify={notify} />}
+      {page === 'managers' && <ManagersPage account={account} overview={overview} />}
       {page === 'events' && <EventsPage token={token} overview={overview} refresh={refresh} notify={notify} />}
       {page === 'attendance' && <AttendancePage token={token} />}
       {page === 'account' && <AccountPage
