@@ -101,7 +101,7 @@ export function PasswordDialog({ title, message, confirmLabel = 'Confirm', dange
   return <Modal title={title} onClose={busy ? undefined : onCancel}>
     <p>{message}</p>
     <form onSubmit={event => { event.preventDefault(); if (password) onConfirm(password); }}>
-      <PasswordField label="System manager password" value={password} onChange={setPassword} autoComplete="current-password" />
+      <PasswordField label="Your administrator password" value={password} onChange={setPassword} autoComplete="current-password" />
       <div className={`status${error ? ' error' : ''}`} role="status">{error}</div>
       <div className="modal-actions">
         <button type="submit" className={danger ? 'danger' : undefined} disabled={busy || !password}>{busy ? 'Working…' : confirmLabel}</button>

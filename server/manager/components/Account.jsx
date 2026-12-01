@@ -54,7 +54,7 @@ export function AccountPage({ token, account, onPasswordChanged, notify }) {
   }
 
   return <section className="panel">
-    <h1>Manager account security</h1>
+    <h1>Administrator account security</h1>
     <h2>Change password</h2>
     <p>Confirm your current password and choose a new password with at least 12 characters.</p>
     <form onSubmit={changePassword}>
@@ -66,11 +66,11 @@ export function AccountPage({ token, account, onPasswordChanged, notify }) {
     </form>
 
     <h2>Recovery code</h2>
-    <p>Create a one-time code and store it somewhere private and offline. Creating a new code replaces the old one. It is shown only once.</p>
+    <p>Each administrator has their own recovery code. Create a one-time code and store it somewhere private and offline. Creating a new code replaces the old one. It is shown only once.</p>
     <div className="toolbar"><button type="button" className="secondary" disabled={recoveryBusy} onClick={createRecoveryCode}>{recoveryBusy ? 'Creating…' : recoveryCode ? 'Create a new recovery code' : 'Create recovery code'}</button></div>
     {recoveryCode && <>
       <CopyBox value={recoveryCode} />
-      <p className="muted">Signed in as {account?.name || 'System Manager'} ({account?.id || 'manager'}). Save this code offline now; it will not be shown again after you leave or replace it.</p>
+      <p className="muted">Signed in as {account?.name || 'System Administrator'} ({account?.id || 'administrator'}). Save this code offline now; it will not be shown again after you leave or replace it.</p>
     </>}
     <Status message={recoveryError ? { text: recoveryError, error: true } : null} />
   </section>;

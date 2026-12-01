@@ -18,7 +18,7 @@ export function LoginScreen({ initialUsername = '', message = '', onLogin, onFor
         body: { username: username.trim(), password, client: 'manager-web' },
       });
       if (result.account?.accessLevel !== 'manager' || !result.sessionToken) {
-        throw new Error('This account is not a system manager.');
+        throw new Error('This account is not a system administrator.');
       }
       await onLogin(result.account, result.sessionToken, password);
     } catch (loginError) {
@@ -29,9 +29,9 @@ export function LoginScreen({ initialUsername = '', message = '', onLogin, onFor
     }
   }
   return <section className="panel login">
-    <p className="tag">SYSTEM MANAGER ACCESS</p>
+    <p className="tag">SYSTEM ADMINISTRATOR ACCESS</p>
     <h1>Manage attendance from one place.</h1>
-    <p>Only the system-manager account can sign in here. Organizer credentials are not accepted.</p>
+    <p>Only authorized system administrators can sign in here. Organizer credentials are not accepted.</p>
     {message && <div className="status" role="status">{message}</div>}
     <form onSubmit={submit}>
       <label htmlFor="login-username">Username</label>
@@ -43,7 +43,7 @@ export function LoginScreen({ initialUsername = '', message = '', onLogin, onFor
       </div>
       <div className={`status${error ? ' error' : ''}`} role="status">{error}</div>
     </form>
-    <p className="tag">This console is restricted to the system manager. Organizers use the NORWEScan app.</p>
+    <p className="tag">This console is restricted to system administrators. Organizers use the NORWEScan app.</p>
   </section>;
 }
 
@@ -77,7 +77,7 @@ export function RecoveryScreen({ initialUsername = '', onBack, onRecovered }) {
   }
   return <section className="panel login">
     <p className="tag">ACCOUNT RECOVERY</p>
-    <h1>Reset manager password.</h1>
+    <h1>Reset administrator password.</h1>
     <p>Use the one-time recovery code you saved while signed in. The code is consumed after a successful reset.</p>
     <form onSubmit={submit}>
       <label htmlFor="recovery-username">Username</label>
@@ -126,8 +126,8 @@ export function FirstPasswordScreen({ account, token, currentPassword, onComplet
   return <section className="panel login">
     <p className="tag">FIRST SIGN IN</p>
     <h1>Set a private password.</h1>
-    <p>Your system manager account is still using its temporary password.</p>
-    <p className="muted">Signed in as {account?.name || 'System Manager'} ({account?.id || 'manager'}).</p>
+    <p>Your administrator account is still using its temporary password.</p>
+    <p className="muted">Signed in as {account?.name || 'System Administrator'} ({account?.id || 'administrator'}).</p>
     <form onSubmit={submit}>
       <PasswordField label="New password, at least 12 characters" value={password} onChange={setPassword} autoComplete="new-password" minLength={12} />
       <PasswordField label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" minLength={12} />

@@ -192,7 +192,7 @@ export default function App() {
   return <main className="shell">
     <header className="top">
       <div><div className="brand">NORWE<span>Scan</span></div><div className="tag">CCIS attendance management</div></div>
-      <div className="tag account-tag">{account ? `${account.name || 'System Manager'} / ${account.id || ''}` : 'System manager'}</div>
+      <div className="tag account-tag">{account ? `${account.name || 'System Administrator'} / ${account.id || ''}` : 'System administrator'}</div>
     </header>
     {body}
   </main>;
