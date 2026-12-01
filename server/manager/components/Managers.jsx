@@ -5,7 +5,7 @@ import { CopyBox, Status, Table } from './ui.jsx';
 export function ManagersPage({ token, account, overview, refresh, notify }) {
   const [username, setUsername] = useState('');
   const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [credential, setCredential] = useState(null);
   const managers = overview?.managers || [];
@@ -17,7 +17,7 @@ export function ManagersPage({ token, account, overview, refresh, notify }) {
       setError('Enter the administrator username and full name.');
       return;
     }
-    setBusy(true);
+    setBusy('create');
     setError('');
     try {
       const result = await api('/management/managers', {
@@ -37,7 +37,54 @@ export function ManagersPage({ token, account, overview, refresh, notify }) {
     } catch (createError) {
       setError(createError.message);
     } finally {
-      setBusy(false);
+      setBusy('');
+    }
+  }
+
+  async function setAccess(manager, enabled) {
+    if (busy) return;
+    if (!enabled && !window.confirm(`Disable administrator access for ${manager.name} (${manager.id})? Their active sessions will be revoked.`)) return;
+    setBusy(`access:${manager.id}`);
+    setError('');
+    try {
+      await api(`/management/managers/${encodeURIComponent(manager.id)}`, {
+        token,
+        method: 'PATCH',
+        body: { enabled },
+      });
+      await refresh();
+      notify(enabled
+        ? `Administrator access enabled for ${manager.name}.`
+        : `Administrator access disabled for ${manager.name}. Their sessions were revoked.`);
+    } catch (accessError) {
+      setError(accessError.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function resetPassword(manager) {
+    if (busy) return;
+    if (!window.confirm(`Reset the password for ${manager.name} (${manager.id})? Their active sessions will be revoked and they must set a new password at next sign-in.`)) return;
+    setBusy(`reset:${manager.id}`);
+    setError('');
+    try {
+      const result = await api(`/management/managers/${encodeURIComponent(manager.id)}/password-reset`, {
+        token,
+        method: 'POST',
+        body: {},
+      });
+      setCredential({
+        id: result.manager.id,
+        name: result.manager.name,
+        password: result.temporaryPassword,
+      });
+      await refresh();
+      notify(`Password reset for ${manager.name}. Copy the temporary password now.`);
+    } catch (resetError) {
+      setError(resetError.message);
+    } finally {
+      setBusy('');
     }
   }
 
@@ -67,12 +114,12 @@ export function ManagersPage({ token, account, overview, refresh, notify }) {
         </div>
       </div>
       <p className="muted">Usernames can use letters, numbers, dots, underscores, @, and hyphens. They are case-sensitive.</p>
-      <div className="toolbar"><button type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create administrator'}</button></div>
-      <Status message={error ? { text: error, error: true } : null} />
+      <div className="toolbar"><button type="submit" disabled={busy}>{busy === 'create' ? 'Creating…' : 'Create administrator'}</button></div>
     </form>
+    <Status message={error ? { text: error, error: true } : null} />
 
     <h2>Administrator accounts</h2>
-    <Table headings={['Username', 'Name', 'Status', 'Role']} empty="No administrator accounts found.">
+    <Table headings={['Username', 'Name', 'Status', 'Role', 'Action']} empty="No administrator accounts found.">
       {managers.map(manager => {
         const roles = [];
         if (manager.is_primary) roles.push('Primary');
@@ -80,11 +127,28 @@ export function ManagersPage({ token, account, overview, refresh, notify }) {
         if (!roles.length) roles.push('Administrator');
         const status = manager.enabled ? (manager.must_change_password ? 'Setup pending' : 'Active') : 'Disabled';
         const statusClass = !manager.enabled ? ' off' : manager.must_change_password ? '' : ' on';
+        const accessBusy = busy === `access:${manager.id}`;
+        const resetBusy = busy === `reset:${manager.id}`;
         return <tr key={manager.id}>
           <td>{manager.id}</td>
           <td>{manager.name}</td>
           <td><span className={`pill${statusClass}`}>{status}</span></td>
           <td>{roles.join(' · ')}</td>
+          <td>
+            {manager.is_primary
+              ? <span className="muted">Protected</span>
+              : manager.id === account?.id
+                ? <span className="muted">Current account</span>
+                : <div className="row-actions">
+                  <button
+                    type="button"
+                    className={manager.enabled ? 'danger' : undefined}
+                    disabled={busy}
+                    onClick={() => setAccess(manager, !manager.enabled)}
+                  >{accessBusy ? 'Updating…' : manager.enabled ? 'Disable' : 'Enable'}</button>
+                  <button type="button" className="secondary" disabled={busy} onClick={() => resetPassword(manager)}>{resetBusy ? 'Resetting…' : 'Reset password'}</button>
+                </div>}
+          </td>
         </tr>;
       })}
     </Table>
