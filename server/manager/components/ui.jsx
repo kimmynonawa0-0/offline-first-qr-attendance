@@ -45,7 +45,7 @@ export function PasswordField({ label, value, onChange, autoComplete = 'current-
   </>;
 }
 
-export function CopyBox({ value }) {
+export function CopyBox({ value, label = 'recovery code' }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -69,7 +69,7 @@ export function CopyBox({ value }) {
   }
   return <div className="copy-box">
     <code>{value}</code>
-    <button type="button" className="copy-button" onClick={copy} aria-label="Copy recovery code" title="Copy recovery code">
+    <button type="button" className="copy-button" onClick={copy} aria-label={`Copy ${label}`} title={`Copy ${label}`}>
       <ClipboardIcon />
     </button>
     {copied && <span className="copy-ok" role="status">Copied</span>}

@@ -174,7 +174,7 @@ export default function App() {
       {page === 'roster' && <RosterPage token={token} overview={overview} refresh={refresh} notify={notify} />}
       {page === 'students' && <StudentsPage token={token} overview={overview} refresh={refresh} notify={notify} />}
       {page === 'organizers' && <OrganizersPage token={token} overview={overview} refresh={refresh} notify={notify} />}
-      {page === 'managers' && <ManagersPage account={account} overview={overview} />}
+      {page === 'managers' && <ManagersPage token={token} account={account} overview={overview} refresh={refresh} notify={notify} />}
       {page === 'events' && <EventsPage token={token} overview={overview} refresh={refresh} notify={notify} />}
       {page === 'attendance' && <AttendancePage token={token} />}
       {page === 'account' && <AccountPage
