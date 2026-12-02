@@ -93,9 +93,24 @@ test('duplicate organizer scans converge in one sync transaction', async () => {
   assert.deepEqual(result.conflictRecordIds, []);
 });
 
-test('roster validation rejects duplicate IDs and malformed rows', () => {  assert.deepEqual(validateRoster([{ id: '001', name: 'A', section: 'S' }]), [{ id: '001', name: 'A', section: 'S', email: '' }]);
+test('roster validation rejects duplicate IDs and malformed rows', () => {
+  assert.deepEqual(validateRoster([{ id: '001', name: 'A', section: 'S' }]), [{ id: '001', name: 'A', section: 'S', email: '' }]);
   assert.throws(() => validateRoster([{ id: '1', name: 'A', section: 'S' }, { id: '1', name: 'B', section: 'S' }]), /Duplicate student ID/);
   assert.throws(() => validateRoster([{ id: '1', name: '', section: 'S' }]), /Invalid student profile/);
+});
+
+test('roster provisioning rejects student IDs reserved for administrators', async () => {
+  const calls = [];
+  const client = { async query(sql, args = []) {
+    calls.push({ sql, args });
+    if (sql.startsWith('SELECT id FROM organizers')) return { rows: [{ id: 'registrar' }] };
+    throw new Error(`Unexpected query: ${sql}`);
+  } };
+  await assert.rejects(
+    provisionRoster(client, [{ id: 'registrar', name: 'University Registrar', section: 'OFFICE' }]),
+    /Invalid roster: registrar is reserved for system administrator accounts/,
+  );
+  assert.equal(calls.length, 1);
 });
 
 test('roster provisions salted section passwords and never resets existing accounts', async () => {

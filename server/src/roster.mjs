@@ -26,6 +26,15 @@ export function validateRoster(students) {
 
 export async function provisionRoster(client, students) {
   const rows = validateRoster(students);
+  const managerIds = await client.query(
+    "SELECT id FROM organizers WHERE access_level = 'manager' AND id = ANY($1::text[])",
+    [rows.map(student => student.id)]);
+  if (managerIds.rows.length) {
+    const ids = [...new Set(managerIds.rows.map(row => row.id))].sort();
+    const listed = ids.slice(0, 5).join(', ');
+    const remaining = ids.length > 5 ? ` and ${ids.length - 5} more` : '';
+    throw new Error(`Invalid roster: ${listed}${remaining} ${ids.length === 1 ? 'is' : 'are'} reserved for system administrator accounts.`);
+  }
   const existing = await client.query('SELECT id, password_hash FROM students WHERE id = ANY($1::text[])', [rows.map(student => student.id)]);
   const existingHashes = new Map(existing.rows.map(student => [student.id, student.password_hash]));
   const credentials = [];
