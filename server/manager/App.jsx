@@ -98,9 +98,9 @@ export default function App() {
     }
   }, [token, loadOverview, clearSession, notify]);
 
-  async function login(nextAccount, nextToken) {
+  async function login(nextAccount, nextToken, password) {
     if (nextAccount.mustChangePassword) {
-      setPending({ account: nextAccount, token: nextToken });
+      setPending({ account: nextAccount, token: nextToken, password });
       setLoginMessage('');
       setStage('password');
       return;
