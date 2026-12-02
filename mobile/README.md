@@ -8,17 +8,19 @@ not a WebView wrapper.
 Both app roles use the same student-ID login. The API determines whether the
 account is a student or an event organizer. On the server, `ADMIN_ID` and
 `ADMIN_PASSWORD` seed the legacy organizer account; the separate
-`MANAGER_USERNAME` and `MANAGER_PASSWORD` seed the system-manager website
-account. The username must differ from the organizer ID, and both passwords
-must be at least 12 characters.
+`MANAGER_USERNAME` and `MANAGER_PASSWORD` seed the primary
+system-administrator website account. The username must differ from the
+organizer ID, and both passwords must be at least 12 characters. Additional
+administrators are created from the management console and need no extra
+environment variables.
 Open the API URL with `/manager` to manage student accounts, import rosters,
 grant organizer access, create and assign events, and review synced attendance.
-Only the system-manager role can use its tools. Organizers use the NORWEScan PWA
-or mobile app, not a separate organizer website.
+Only system administrators can use the management console. Organizers use the
+NORWEScan PWA or mobile app, not a separate organizer website.
 
 ## Faculty roster
 
-The system-manager website accepts **CSV UTF-8 (.csv)** and **Excel (.xlsx, .xls)**.
+The management website accepts **CSV UTF-8 (.csv)** and **Excel (.xlsx, .xls)**.
 The organizer PWA accepts the same formats from its Upload roster screen.
 Excel rosters must use the first worksheet and text-formatted Student IDs.
 
@@ -29,7 +31,7 @@ STUDENT-002,"Example, Student",TEST-SECTION,student2@example.invalid
 ```
 
 Email is optional. `Student ID` and `Full Name` header spellings also work.
-The manager website previews files before import. The organizer PWA previews
+The management website previews files before import. The organizer PWA previews
 the selected file locally, then sends it to the server only after online
 organizer authorization. Server-side validation limits files to 1 MB and
 5,000 students. Any active organizer can upload a roster for any section.
@@ -40,7 +42,7 @@ New accounts use the exact section text as their temporary password and must
 replace it with a different password of at least 12 characters. Dashboard,
 attendance, and import access remain blocked until that change is saved.
 
-Organizer access is granted by the system manager to a student ID already in the
+Organizer access is granted by an administrator to a student ID already in the
 roster. Revoking access blocks organizer sign-ins and syncs, returns the account
 to the student role with the same credentials, and keeps its attendance history.
 Granting access again restores the organizer role. Student requests for organizer
@@ -49,7 +51,7 @@ access and email password recovery are deferred.
 ## Migrated flows
 
 - One student-ID login with automatic role selection, password visibility, and logout confirmation.
-- System manager website for roster import, organizer access, event assignment, and attendance review.
+- System-administrator console for roster import, organizer access, event assignment, and attendance review.
 - Organizer PWA roster import uploads online to the server and can target any section.
 - Mandatory first-login password change for both roles, persisted across app restarts.
 - Student dashboard, locally generated personal QR, enlarged QR, current and upcoming events from every section, and searchable personal attendance records.
@@ -133,12 +135,12 @@ site's **Redirects/Rewrites** settings: source `/*`, destination
 so reloading or reopening a route such as `/records` no longer returns a 404.
 Use **Rewrite**, not Redirect. Render still serves existing files and assets
 before applying the rule.
-The static PWA URL is distinct from the system-manager console (`/manager`).
+The static PWA URL is distinct from the system-administrator console (`/manager`).
 Share the static PWA URL with students and organizers; the API root does not host
-an organizer portal. The manager console relies on role-based API authorization;
+an organizer portal. The management console relies on role-based API authorization;
 keeping its URL private is not a substitute for those checks. Student records
 can be grouped by program, year, and section, added, edited, reset to a temporary
-section password, or deleted from the manager console. Deleting a student keeps
+section password, or deleted from the management console. Deleting a student keeps
 their historical attendance records.
 
 The service worker caches only the exported app shell, not API responses.
@@ -159,9 +161,9 @@ device credential. Invalid-password and access-denied responses never fall back
 to offline login. Test the exported PWA in airplane mode to validate cold launch
 independently of the dev server and Metro.
 
-The API and manager website are in `../server/`; see its README for setup.
+The API and management console are in `../server/`; see its README for setup.
 Roster imports and event assignments are saved in shared PostgreSQL. Students
-can first log in from a different phone after the manager imports their roster.
+can first log in from a different phone after an administrator imports their roster.
 After initial online sign-in, the app stores the credential in the operating
 system's SecureStore for offline sign-in on that phone. Each device must
 authenticate online once; credentials are not shared across devices. After a
