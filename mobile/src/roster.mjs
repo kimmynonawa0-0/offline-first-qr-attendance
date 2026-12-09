@@ -2,6 +2,8 @@ import { requireAdmin } from './model.mjs';
 
 export const MAX_ROSTER_BYTES = 1024 * 1024;
 export const ROSTER_EXTENSIONS = Object.freeze(['csv', 'xlsx', 'xls']);
+// HTML `accept` tokens for browser file pickers (the PWA uses these on web).
+export const ROSTER_ACCEPT = ROSTER_EXTENSIONS.map(extension => `.${extension}`);
 const requireValue = (condition, message) => { if (!condition) throw new Error(message); };
 
 // Lowercase extension of a roster file name, or null when the type is unsupported.

@@ -5,7 +5,7 @@ import { File } from 'expo-file-system';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, colors, ErrorText, LinkButton, Muted, Row, styles, Title } from './ui';
 import { useApp } from './state';
-import { importRoster, MAX_ROSTER_BYTES, parseRoster, rosterExtension, rosterSummary } from './roster.mjs';
+import { importRoster, MAX_ROSTER_BYTES, parseRoster, ROSTER_ACCEPT, rosterExtension, rosterSummary } from './roster.mjs';
 import { parseSpreadsheet } from './spreadsheet.mjs';
 import { loginStudentRemotely, uploadRosterToServer } from './remote-sync.mjs';
 import { authorizeRosterUpload } from './roster-upload-session.mjs';
@@ -27,7 +27,14 @@ export default function RosterImport() {
     setError(''); setResult(''); setPreview(null);
     try {
       // Copy the picked document into app cache so Expo FileSystem can read it on Android.
-      const selected = await DocumentPicker.getDocumentAsync({ type: '*/*', multiple: false, copyToCacheDirectory: true, base64: false });
+      // Web file pickers filter by extension so only roster files are selectable in the PWA;
+      // native pickers keep `*/*` because providers report inconsistent CSV MIME types.
+      const selected = await DocumentPicker.getDocumentAsync({
+        type: Platform.OS === 'web' ? ROSTER_ACCEPT : '*/*',
+        multiple: false,
+        copyToCacheDirectory: true,
+        base64: false,
+      });
       if (selected.canceled) return;
       const asset = selected.assets[0];
       const extension = rosterExtension(asset.name);

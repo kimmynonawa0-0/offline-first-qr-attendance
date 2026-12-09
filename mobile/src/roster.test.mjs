@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rosterExtension } from './roster.mjs';
+import { ROSTER_ACCEPT, rosterExtension } from './roster.mjs';
+
+test('roster picker offers only CSV and Excel extensions', () => {
+  assert.deepEqual(ROSTER_ACCEPT, ['.csv', '.xlsx', '.xls']);
+});
 
 test('roster files accept CSV and Excel extensions in any case', () => {
   assert.equal(rosterExtension('faculty.csv'), 'csv');
