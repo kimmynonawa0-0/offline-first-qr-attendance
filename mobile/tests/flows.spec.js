@@ -81,7 +81,7 @@ test('unified login, required password change, roster upload and student login',
   await expect(page.getByLabel('Event time', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('button', { name: 'Upload section roster', exact: true }).click();
+  await page.getByRole('button', { name: 'Upload roster', exact: true }).click();
   await chooseCSV(page, 'student_id,name,section\n00123,Juan Dela Cruz,BSCS-3C');
   await expect(page.getByLabel('1 new / 0 existing', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Upload roster to server', exact: true }).click();
@@ -108,7 +108,7 @@ test('invalid roster rejected and organizer event tools work', async ({ page }) 
   await page.goto('/');
   await login(page, '23-02330', 'BSCS-3C');
   await changePassword(page);
-  await page.getByRole('button', { name: 'Upload section roster', exact: true }).click();
+  await page.getByRole('button', { name: 'Upload roster', exact: true }).click();
   await chooseCSV(page, 'student_id,name,section\n00123,Juan,');
   await expect(page.getByText(/Row 2: student ID, name, and section are required/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Upload roster to server' })).toHaveCount(0);
@@ -162,7 +162,7 @@ test('admin can preview an Excel roster through the file picker', async ({ page 
   await page.goto('/');
   await login(page, '23-02330', 'BSCS-3C');
   await changePassword(page);
-  await page.getByRole('button', { name: 'Upload section roster', exact: true }).click();
+  await page.getByRole('button', { name: 'Upload roster', exact: true }).click();
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
     ['Student ID', 'Full Name', 'Section'], ['00123', 'Juan Dela Cruz', 'BSCS-3C'],
