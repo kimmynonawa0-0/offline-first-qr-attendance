@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidSection, partitionBySection, sectionInfo } from './section-format.mjs';
+import { isValidSection, sectionInfo } from './section-format.mjs';
 import { filterStudents, searchStudents, STUDENT_SEARCH_LIMIT } from '../manager/student-search.mjs';
 
 test('manager student filters derive program and year from section names', () => {
@@ -8,17 +8,6 @@ test('manager student filters derive program and year from section names', () =>
   assert.deepEqual(sectionInfo('BSIT 2A'), { program: 'BSIT', year: '2' });
   assert.deepEqual(sectionInfo(''), { program: '', year: '' });
   assert.deepEqual(sectionInfo('Special Section'), { program: '', year: '' });
-});
-
-test('manager students page separates sections that need fixing', () => {
-  const students = [
-    { id: '23-00001', name: 'Miko Doinog', section: 'BSCS-3C' },
-    { id: '23-00002', name: 'Ally Reyes', section: 'BSIT 2A' },
-    { id: '23-00003', name: 'Legacy Account', section: 'Special Section' },
-  ];
-  const result = partitionBySection(students);
-  assert.deepEqual(result.valid.map(student => student.id), ['23-00001', '23-00002']);
-  assert.deepEqual(result.needsFixing.map(student => student.id), ['23-00003']);
 });
 
 test('manager sections must include a program, year level, and section code', () => {

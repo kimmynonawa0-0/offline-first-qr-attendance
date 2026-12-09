@@ -8,18 +8,6 @@ export function sectionInfo(section) {
   return match ? { program: match[1].toUpperCase(), year: match[2] } : { program: '', year: '' };
 }
 
-// Keep students whose section names a program, year level, and section code apart
-// from legacy rows that still need an administrator to fix or delete them.
-export function partitionBySection(students) {
-  const valid = [];
-  const needsFixing = [];
-  for (const student of students || []) {
-    if (isValidSection(student?.section)) valid.push(student);
-    else needsFixing.push(student);
-  }
-  return { valid, needsFixing };
-}
-
 export function isValidSection(section) {
   return SECTION_PATTERN.test(String(section || '').trim());
 }

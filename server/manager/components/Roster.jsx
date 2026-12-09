@@ -70,7 +70,7 @@ export function RosterPage({ token, overview, refresh, notify }) {
 
   return <section className="panel">
     <h1>Import student roster</h1>
-    <p>Choose a CSV or Excel file. Required columns: student_id, name, section. Email is optional. Student IDs must be formatted as text in Excel.</p>
+    <p>CSV or Excel (.xlsx, .xls). Required: student_id, name, section. Email is optional.</p>
     <form onSubmit={review}>
       <label htmlFor="roster-file">Roster file, up to 1 MB</label>
       <input id="roster-file" ref={fileRef} type="file" accept=".csv,.xlsx,.xls" disabled={busy} />

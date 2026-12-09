@@ -89,7 +89,7 @@ attendance. An organizer without a complete name and section profile (for
 example, a legacy or seeded account) is not copied into the student roster
 when revoked, and incomplete student rows are excluded from the organizer
 roster download, so one malformed account can never block organizer sign-in;
-the management console still lists those rows for editing or deletion. Granting access again from the student picker restores the organizer
+the management console keeps those rows searchable in the student directory for editing or deletion. Granting access again from the student picker restores the organizer
 role with the current student password. An event created by an organizer is
 automatically assigned to every active organizer across all sections, including
 events created offline and uploaded later. Every event has a start and end time:

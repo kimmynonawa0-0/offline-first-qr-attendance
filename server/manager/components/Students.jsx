@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { isValidSection, partitionBySection, sectionInfo } from '../../src/section-format.mjs';
+import { isValidSection, sectionInfo } from '../../src/section-format.mjs';
 import { filterStudents } from '../student-search.mjs';
 import { PasswordDialog, Status, Table } from './ui.jsx';
 
@@ -50,7 +50,7 @@ export function StudentsPage({ token, overview, refresh, notify }) {
   const students = overview?.students || [];
   const search = query.trim();
   const grouped = useMemo(() => students.map(student => ({ ...student, ...sectionInfo(student.section) })), [students]);
-  const { valid: completeStudents, needsFixing } = useMemo(() => partitionBySection(grouped), [grouped]);
+  const completeStudents = useMemo(() => grouped.filter(student => isValidSection(student.section)), [grouped]);
   const programs = useMemo(() => [...new Set(completeStudents.map(student => student.program))].sort(), [completeStudents]);
   const years = useMemo(() => [...new Set(completeStudents
     .filter(student => !program || student.program === program)
@@ -266,34 +266,23 @@ export function StudentsPage({ token, overview, refresh, notify }) {
             <p className="muted">No students match “{search}”.</p>
             <button type="button" className="secondary" onClick={() => setQuery('')}>Clear search</button>
           </div>)
-        : <>
-          {needsFixing.length > 0 && <p className="muted">{needsFixing.length} student{needsFixing.length === 1 ? '' : 's'} need a section with a program, year level, and section code. Fix or delete them in “Needs fixing” below.</p>}
-          <div className="student-sections">
-            {sections.length ? sections.map(([section, rows]) => {
-              const info = sectionInfo(section);
-              const allSectionCount = completeStudents.filter(student => student.section === section).length;
-              return <details className="section-group" key={section}>
-                <summary>
-                  {`${info.program} / Year ${info.year} / ${section}`}
-                  <span className="muted">{allSectionCount} students</span>
-                </summary>
-                <div className="section-actions">
-                  <span className="muted">{rows.length} shown by current filters</span>
-                  <button type="button" className="danger" disabled={busy} onClick={() => { setError(''); setSectionToDelete({ section, count: allSectionCount }); }}>Delete entire section ({allSectionCount})</button>
-                </div>
-                <StudentTable rows={rows} {...tableProps} />
-              </details>;
-            }) : (!needsFixing.length && <p className="muted">No students match these filters.</p>)}
-          </div>
-          {needsFixing.length > 0 && <details className="section-group" open={sections.length === 0 ? true : undefined}>
-            <summary>
-              Needs fixing
-              <span className="muted">{needsFixing.length} student{needsFixing.length === 1 ? '' : 's'}</span>
-            </summary>
-            <p className="muted">These accounts have a section without a program, year level, and section code. Edit each one to a section like BSCS-3C, or delete it.</p>
-            <StudentTable rows={needsFixing} {...tableProps} />
-          </details>}
-        </>}
+        : <div className="student-sections">
+          {sections.length ? sections.map(([section, rows]) => {
+            const info = sectionInfo(section);
+            const allSectionCount = completeStudents.filter(student => student.section === section).length;
+            return <details className="section-group" key={section}>
+              <summary>
+                {`${info.program} / Year ${info.year} / ${section}`}
+                <span className="muted">{allSectionCount} students</span>
+              </summary>
+              <div className="section-actions">
+                <span className="muted">{rows.length} shown by current filters</span>
+                <button type="button" className="danger" disabled={busy} onClick={() => { setError(''); setSectionToDelete({ section, count: allSectionCount }); }}>Delete entire section ({allSectionCount})</button>
+              </div>
+              <StudentTable rows={rows} {...tableProps} />
+            </details>;
+          }) : <p className="muted">No students match these filters.</p>}
+        </div>}
     </section>
     {sectionToDelete && <PasswordDialog
       title={`Delete entire ${sectionToDelete.section} section?`}
