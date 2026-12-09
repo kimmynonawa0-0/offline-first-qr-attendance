@@ -239,13 +239,19 @@ test('CSV supports BOM, CRLF, aliases, optional email, quotes and leading zero I
 
 test('invalid CSVs fail as a whole with actionable errors', () => {
   for (const text of ['', 'id,name\n1,Test', 'id,name,section\n1,Test,',
-    'id,name,section\n1,A,S\n1,B,S', 'id,name,section\n1,"Unclosed,S',
+    'id,name,section\n1,A,BSCS-3C\n1,B,BSIT-2A', 'id,name,section\n1,"Unclosed,S',
     'id,name,section\n1,"Name"oops,S', 'id,name,section\n1,A,S,extra',
     'id,name,section,role\n1,A,S,admin', 'id,name,section,password\n1,A,S,secret',
     'id,student_id,name,section\n1,2,A,S', 'id,name,section,email\n1,A,S,bad']) {
     assert.throws(() => parseRoster(text), Error, text);
   }
   assert.throws(() => parseRoster('x'.repeat(1024 * 1024 + 1)), /1 MB/);
+});
+
+test('roster sections must include a program, year level, and section code', () => {
+  assert.throws(() => parseRoster('id,name,section\n1,Juan,Special Section'), /Row 2: section must include the program, year level, and section code/);
+  assert.throws(() => parseRoster('id,name,section\n1,Juan,BSCS-3'), /program, year level, and section code/);
+  assert.deepEqual(parseRoster('id,name,section\n1,Juan,BSIT 2A').map(row => row.section), ['BSIT 2A']);
 });
 
 test('Excel workbooks use the same roster rules and preserve text IDs', () => {
@@ -269,7 +275,7 @@ test('Excel rejects numeric IDs, missing columns, duplicate IDs, and malformed f
   }
   assert.throws(() => parseSpreadsheet(workbookBuffer([['id', 'name', 'section'], [123, 'Juan', 'BSCS-3C']])), /format Student ID cells as text/);
   assert.throws(() => parseSpreadsheet(workbookBuffer([['id', 'name'], ['00123', 'Juan']])), /section column/);
-  assert.throws(() => parseSpreadsheet(workbookBuffer([['id', 'name', 'section'], ['00123', 'Juan', 'S'], ['00123', 'Maria', 'S']])), /duplicate student ID/);
+  assert.throws(() => parseSpreadsheet(workbookBuffer([['id', 'name', 'section'], ['00123', 'Juan', 'BSCS-3C'], ['00123', 'Maria', 'BSCS-3C']])), /duplicate student ID/);
   assert.throws(() => parseSpreadsheet(new ArrayBuffer(1024 * 1024 + 1)), /1 MB/);
   assert.throws(() => parseSpreadsheet(new Uint8Array([1, 2, 3]).buffer), /Could not read|header/);
 });
@@ -277,13 +283,13 @@ test('Excel rejects numeric IDs, missing columns, duplicate IDs, and malformed f
 test('import is idempotent, student-only, and preserves existing accounts and changed passwords', () => {
   let data = importRoster(ready(), admin, rows);
   data = changePassword(data, login(data, '00123', 'BSCS-3C'), password, password);
-  const incoming = [...rows, { id: '23-02330', name: 'Replacement', section: 'OTHER' }];
+  const incoming = [...rows, { id: '23-02330', name: 'Replacement', section: 'BSIT-4B' }];
   assert.deepEqual(rosterSummary(data, incoming), { added: 0, skipped: 2 });
   assert.deepEqual(importRoster(data, admin, incoming), data);
   assert.throws(() => importRoster(data, admin, [...rows, { id: 'broken' }]), /required/);
   assert.throws(() => importRoster(data, admin, [...rows, ...rows]), /duplicate/);
-  const forged = importRoster(data, admin, [{ id: 'new', name: 'New', section: 'S', role: 'admin', password: 'injected' }]);
-  assert.equal(login(forged, 'new', 'S').role, 'student');
+  const forged = importRoster(data, admin, [{ id: 'new', name: 'New', section: 'BSCS-3C', role: 'admin', password: 'injected' }]);
+  assert.equal(login(forged, 'new', 'BSCS-3C').role, 'student');
   assert.deepEqual(forged.admins, data.admins);
   for (const user of [null, { ...admin, role: 'student' }, { ...admin, id: 'forged' }]) {
     assert.throws(() => importRoster(data, user, rows), /Log in as an admin/);

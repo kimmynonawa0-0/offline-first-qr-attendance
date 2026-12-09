@@ -182,5 +182,12 @@ test('organizer roster picker only offers CSV and Excel files', async ({ page })
   const chooserPromise = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Choose roster file', exact: true }).click();
   const chooser = await chooserPromise;
-  expect(await chooser.element().getAttribute('accept')).toBe('.csv,.xlsx,.xls');
+  expect(await chooser.element().getAttribute('accept')).toBe([
+    '.csv', '.xlsx', '.xls',
+    'text/csv',
+    'text/comma-separated-values',
+    'application/csv',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ].join(','));
 });

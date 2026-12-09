@@ -3,7 +3,19 @@ import { requireAdmin } from './model.mjs';
 export const MAX_ROSTER_BYTES = 1024 * 1024;
 export const ROSTER_EXTENSIONS = Object.freeze(['csv', 'xlsx', 'xls']);
 // HTML `accept` tokens for browser file pickers (the PWA uses these on web).
-export const ROSTER_ACCEPT = ROSTER_EXTENSIONS.map(extension => `.${extension}`);
+// Extensions cover desktop browsers; MIME types cover mobile browsers and file
+// providers that ignore extension-only filters.
+export const ROSTER_MIME_TYPES = Object.freeze([
+  'text/csv',
+  'text/comma-separated-values',
+  'application/csv',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+]);
+export const ROSTER_ACCEPT = Object.freeze([
+  ...ROSTER_EXTENSIONS.map(extension => `.${extension}`),
+  ...ROSTER_MIME_TYPES,
+]);
 const requireValue = (condition, message) => { if (!condition) throw new Error(message); };
 
 // Lowercase extension of a roster file name, or null when the type is unsupported.
@@ -44,6 +56,10 @@ function csvRows(text) {
   return rows;
 }
 
+// A section must name its program, year level, and section code: BSCS-3C, BSIT 2A, BS-CS 4B.
+// Keep this in sync with server/src/section-format.mjs.
+const SECTION_PATTERN = /^[A-Za-z][A-Za-z0-9.& -]*[ -]\d{1,2}[ -]?[A-Za-z][A-Za-z0-9]*$/;
+
 export function validateRoster(rows) {
   requireValue(Array.isArray(rows) && rows.length > 0 && rows.length <= 5000, 'Import between 1 and 5,000 students at a time.');
   const ids = new Set();
@@ -55,6 +71,7 @@ export function validateRoster(rows) {
     requireValue(id && name && section, `Row ${i + 2}: student ID, name, and section are required.`);
     requireValue(id.length <= 100 && name.length <= 200 && section.length <= 100, `Row ${i + 2}: a field is too long.`);
     requireValue(!/[\r\n\t]/.test(id + name + section), `Row ${i + 2}: fields cannot contain line breaks or tabs.`);
+    requireValue(SECTION_PATTERN.test(section), `Row ${i + 2}: section must include the program, year level, and section code, e.g. BSCS-3C.`);
     requireValue(!email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), `Row ${i + 2}: invalid email.`);
     requireValue(!ids.has(id), `Row ${i + 2}: duplicate student ID ${id}. No students were imported.`);
     ids.add(id);
