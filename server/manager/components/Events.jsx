@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../api.js';
 import { PasswordDialog, Status, Table } from './ui.jsx';
 
@@ -7,14 +7,13 @@ function escapeText(value) {
 }
 
 export function EventTable({ events, onDelete, showActions = false }) {
-  const headings = ['Event', 'Date / Time', 'Location', 'Organizers', 'Check-ins'];
+  const headings = ['Event', 'Date / Time', 'Location', 'Check-ins'];
   if (showActions) headings.push('Action');
   return <Table headings={headings} empty="No events found.">
     {events.map(event => <tr key={event.id}>
       <td>{escapeText(event.name)}</td>
       <td>{escapeText(event.date)} {escapeText(event.time)}{event.end ? ` – ${escapeText(event.end)}` : ''}</td>
       <td>{escapeText(event.location)}</td>
-      <td>{(event.organizers || []).map(organizer => organizer.name).join(', ') || '—'}</td>
       <td>{event.attendance_count ?? 0}</td>
       {showActions && <td><button type="button" className="danger" onClick={() => onDelete?.(event)}>{Number(event.attendance_count) > 0 ? 'Force delete' : 'Delete'}</button></td>}
     </tr>)}
@@ -30,12 +29,9 @@ function suggestedEnd(start) {
 
 export function EventsPage({ token, overview, refresh, notify }) {
   const [draft, setDraft] = useState({ name: '', location: '', date: '', time: '', end: '' });
-  const [organizerIds, setOrganizerIds] = useState([]);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const activeOrganizers = useMemo(() => (overview?.organizers || []).filter(organizer =>
-    organizer.enabled && organizer.access_level === 'organizer'), [overview]);
 
   function setField(field, value) {
     setDraft(current => ({
@@ -45,18 +41,14 @@ export function EventsPage({ token, overview, refresh, notify }) {
     }));
   }
 
-  function toggleOrganizer(id, checked) {
-    setOrganizerIds(current => checked ? [...new Set([...current, id])] : current.filter(item => item !== id));
-  }
-
   async function create(event) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     setErrors(null);
     try {
-      if (!draft.name.trim() || !draft.location.trim() || !draft.date || !draft.time || !draft.end || organizerIds.length === 0) {
-        throw new Error('Complete event details and select at least one organizer.');
+      if (!draft.name.trim() || !draft.location.trim() || !draft.date || !draft.time || !draft.end) {
+        throw new Error('Complete the event details.');
       }
       if (draft.end <= draft.time) throw new Error('End time must be later than the start time.');
       await api('/management/events', {
@@ -71,13 +63,11 @@ export function EventsPage({ token, overview, refresh, notify }) {
             time: draft.time,
             end: draft.end,
           },
-          organizerIds,
         },
       });
       setDraft({ name: '', location: '', date: '', time: '', end: '' });
-      setOrganizerIds([]);
       await refresh();
-      notify('Event created and assigned. Organizers can download it when they sign in online.');
+      notify('Event created. All active organizers can download it when they sign in online.');
     } catch (error) {
       setErrors(error.message);
     } finally {
@@ -108,8 +98,8 @@ export function EventsPage({ token, overview, refresh, notify }) {
 
   return <>
     <section className="panel">
-      <h1>Create and assign an event</h1>
-      <p>Assigned organizers download this event and the student roster when they sign in online. They can then scan while offline and sync afterward.</p>
+      <h1>Create an event</h1>
+      <p>Every active organizer can download this event and the full student roster when they sign in online. They can then scan any student, regardless of year or section, while offline and sync afterward.</p>
       <form onSubmit={create}>
         <div className="grid">
           <div><label htmlFor="event-name">Event name</label><input id="event-name" maxLength={200} value={draft.name} onChange={event => setField('name', event.target.value)} required /></div>
@@ -118,14 +108,7 @@ export function EventsPage({ token, overview, refresh, notify }) {
           <div><label htmlFor="event-time">Start time</label><input id="event-time" type="time" value={draft.time} onChange={event => setField('time', event.target.value)} required /></div>
           <div><label htmlFor="event-end">End time</label><input id="event-end" type="time" value={draft.end} onChange={event => setField('end', event.target.value)} required /></div>
         </div>
-        <label>Assign active organizers</label>
-        <div className="picklist">
-          {activeOrganizers.length ? activeOrganizers.map(organizer => <label className="check" key={organizer.id}>
-            <input type="checkbox" checked={organizerIds.includes(organizer.id)} onChange={event => toggleOrganizer(organizer.id, event.target.checked)} />
-            {organizer.name} — {organizer.id}
-          </label>) : <p className="muted">Grant organizer access before assigning an event.</p>}
-        </div>
-        <div className="toolbar"><button type="submit" disabled={busy || !activeOrganizers.length}>{busy ? 'Creating…' : 'Create event'}</button></div>
+        <div className="toolbar"><button type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create event'}</button></div>
         <Status message={errors ? { text: errors, error: true } : null} />
       </form>
     </section>

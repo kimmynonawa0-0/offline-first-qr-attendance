@@ -67,6 +67,7 @@ This mirrors the server-side dedupe so both sides agree on what a batch means.
 ## 4. Wire contract — `POST /sync`
 
 Authorization: `Bearer <session token>` (organizer session, token stored server-side as SHA-256).
+Any active organizer may sync records for any existing event; events are not assigned per organizer.
 
 Request body:
 
@@ -102,8 +103,7 @@ All inside one transaction (`BEGIN` … `COMMIT`, rollback on any error):
 3. **Events** —
    - Remote events (`createdLocally: false`): `ON CONFLICT (id) DO NOTHING`.
    - Local events (`createdLocally: true`): inserted with `created_by = organizer`;
-     the organizer (and all active organizers) are linked in `event_organizers`.
-     If the event ID already exists but is **not** assigned to this organizer, the batch fails.
+     no `event_organizers` links are written. Any active organizer may sync any event.
 4. **Records** — `dedupeAttendanceRecords` (same pair-merge as the client), then one bulk
    upsert on `UNIQUE (event_id, student_id)`:
 
@@ -130,7 +130,7 @@ ON CONFLICT (event_id, student_id) DO UPDATE SET
 | `time_out_at` | Earliest non-null wins; a non-null value never regresses to null. |
 | `time_out_method` | Follows whichever side supplied the earliest time-out. |
 | Student/event profiles | First write wins (`DO NOTHING`); profiles are refreshed via bootstrap, not sync. |
-| Locally-created event IDs | Server-inserted once; collision with an event owned by another organizer is a hard error (no silent takeover). |
+| Locally-created event IDs | Server-inserted once; an ID that already exists is accepted as the same event (no overwrite, no takeover). |
 
 This is a deterministic last-writer-wins variant: because comparisons are `LEAST()` on ISO-8601
 timestamps, replays and multi-device batches converge to the same row regardless of order.
@@ -157,7 +157,7 @@ Only the server's IDs flip state:
 - **Two organizers scan the same student offline** → both devices carry a pending record for the
   same pair; client merge and server upsert keep earliest time-in/time-out. One row total.
 - **Organizer creates an event offline** → event ships with `createdLocally: true`, gets a real
-  server row + `event_organizers` links on first sync; accepted on the reply.
+  server row on first sync; accepted on the reply.
 - **Time-out before time-in syncs** → both timestamps travel in the same record; server requires
   `timeOutAt` to have a `timeInAt` (same record) — ordering is preserved by the client merge.
 - **Server row newer than local pending record** → local `synced: false` data is merged over the

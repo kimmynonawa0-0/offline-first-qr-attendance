@@ -30,7 +30,7 @@ test('sync accepts a flagged local event but rejects malformed local event statu
   assert.throws(() => validateBatch({ ...batch, events: [{ ...batch.events[0], createdLocally: 'yes' }] }), /sync status/);
 });
 
-test('sync registers a new local event to its organizer in the same transaction', async () => {
+test('sync registers a new local event without organizer assignments', async () => {
   const calls = [];
   const client = { async query(sql, args = []) {
     calls.push({ sql, args });
@@ -41,29 +41,23 @@ test('sync registers a new local event to its organizer in the same transaction'
     { id: 'local-event', name: 'Assembly', location: 'Hall', date: '2026-10-29', time: '10:00', end: '12:00', createdLocally: true },
   ], records: [] }, 'organizer-1');
   assert.deepEqual(result, { acceptedRecordIds: [], conflictRecordIds: [], acceptedEventIds: ['local-event'] });
-  assert.ok(calls.findIndex(call => call.sql.startsWith('INSERT INTO events')) < calls.findIndex(call => call.sql.startsWith('INSERT INTO event_organizers')));
-  const assignment = calls.find(call => call.sql.startsWith('INSERT INTO event_organizers'));
-  assert.deepEqual(assignment.args, [['local-event'], ['organizer-1']]);
+  assert.ok(calls.some(call => call.sql.startsWith('INSERT INTO events')));
+  assert.equal(calls.some(call => call.sql.includes('event_organizers')), false);
   assert.equal(calls.at(-1).sql, 'COMMIT');
 });
 
-test('sync shares a new local event with all active organizers across sections', async () => {
+test('sync accepts an existing local event without assignment lookups', async () => {
   const calls = [];
   const client = { async query(sql, args = []) {
     calls.push({ sql, args });
-    if (sql.includes('FROM organizers')) return { rows: [
-      { id: 'organizer-1', section: 'BSCS-3C', access_level: 'organizer', enabled: true },
-      { id: 'organizer-2', section: 'BSCS-3C', access_level: 'organizer', enabled: true },
-      { id: 'organizer-3', section: 'BSCS-3A', access_level: 'organizer', enabled: true },
-    ] };
-    if (sql.startsWith('INSERT INTO events')) return { rows: [{ id: args[0][0] }] };
+    if (sql.includes('FROM events')) return { rows: [{ id: 'local-event' }] };
     return { rows: [] };
   } };
-  await saveBatch(client, { students: [], events: [
+  const result = await saveBatch(client, { students: [], events: [
     { id: 'local-event', name: 'Assembly', location: 'Hall', date: '2026-10-29', time: '10:00', end: '12:00', createdLocally: true },
-  ], records: [] }, { id: 'organizer-1', section: 'BSCS-3C', access_level: 'organizer', must_change_password: false });
-  const assignment = calls.find(call => call.sql.startsWith('INSERT INTO event_organizers'));
-  assert.deepEqual(assignment.args[1], ['organizer-1', 'organizer-2', 'organizer-3']);
+  ], records: [] }, { id: 'organizer-2', access_level: 'organizer', must_change_password: false });
+  assert.deepEqual(result.acceptedEventIds, ['local-event']);
+  assert.equal(calls.some(call => call.sql.includes('event_organizers')), false);
 });
 
 test('duplicate organizer scans merge into one Time In and one Time Out per student', () => {

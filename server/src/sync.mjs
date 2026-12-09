@@ -1,5 +1,4 @@
 import { scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
-import { organizerEventAssigneeIds } from './auth.mjs';
 import { normalizeEvent, normalizeEventTime } from './event-schedule.mjs';
 
 export function passwordHash(password, salt) {
@@ -91,26 +90,12 @@ export function dedupeAttendanceRecords(records) {
   return merged;
 }
 
-async function insertEventOrganizers(client, eventIds, organizerIds) {
-  if (!eventIds.length || !organizerIds.length) return;
-  const pairs = eventIds.flatMap(eventId => organizerIds.map(organizerId => [eventId, organizerId]));
-  await client.query(`INSERT INTO event_organizers (event_id, organizer_id)
-    SELECT * FROM UNNEST($1::text[], $2::text[]) ON CONFLICT DO NOTHING`,
-  [pairs.map(pair => pair[0]), pairs.map(pair => pair[1])]);
-}
-
 export async function saveBatch(client, body, organizer) {
   const account = typeof organizer === 'string' ? { id: organizer } : organizer;
   const organizerId = account.id;
   const acceptedEventIds = [];
   await client.query('BEGIN');
   try {
-    const activeOrganizers = body.events.some(event => event.createdLocally)
-      ? await client.query(`SELECT id, enabled, access_level FROM organizers
-        WHERE enabled = TRUE AND access_level = 'organizer'`)
-      : { rows: [] };
-    const organizerIds = organizerEventAssigneeIds(account, activeOrganizers.rows) || [organizerId];
-
     const students = uniqueById(body.students);
     if (students.length) {
       await client.query(`INSERT INTO students (id, name, section, email)
@@ -137,13 +122,10 @@ export async function saveBatch(client, body, organizer) {
         localEvents.map(item => item.date), localEvents.map(item => item.time), localEvents.map(item => item.end),
         localEvents.map(() => organizerId)]);
       const insertedIds = inserted.rows.map(row => row.id);
-      await insertEventOrganizers(client, insertedIds, organizerIds);
       const existingIds = localEvents.filter(event => !insertedIds.includes(event.id)).map(event => event.id);
       if (existingIds.length) {
-        const assigned = await client.query(`SELECT event_id FROM event_organizers
-          WHERE organizer_id = $1 AND event_id = ANY($2::text[])`, [organizerId, existingIds]);
-        const assignedIds = new Set(assigned.rows.map(row => row.event_id));
-        if (existingIds.some(id => !assignedIds.has(id))) throw new Error('A locally created event ID is already in use.');
+        const existing = await client.query('SELECT id FROM events WHERE id = ANY($1::text[])', [existingIds]);
+        if (existing.rows.length !== existingIds.length) throw new Error('A locally created event ID is already in use.');
       }
       acceptedEventIds.push(...localEvents.map(event => event.id));
     }

@@ -64,7 +64,7 @@ export async function downloadOrganizerBootstrap(token, apiUrl, fetchImpl = fetc
     });
   } catch { throw new Error('Could not reach the attendance server. Connect to the internet and try again.'); }
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'Could not download assigned organizer data.');
+  if (!response.ok) throw new Error(result.error || 'Could not download organizer data.');
   if (!Array.isArray(result.students) || !Array.isArray(result.events)) throw new Error('Server returned invalid organizer data.');
   return Array.isArray(result.attendance)
     ? { ...result, attendance: result.attendance.map(mapAttendanceRecord) }

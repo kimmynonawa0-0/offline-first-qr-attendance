@@ -70,12 +70,11 @@ export function OrganizersPage({ token, overview, refresh, notify }) {
     </div>
     <p className="muted">{active.length} active organizer{active.length === 1 ? '' : 's'}. Revoked accounts disappear from this list and return to the student picker.</p>
     <h2>Organizer accounts</h2>
-    <Table headings={['Student ID', 'Name', 'Section', 'Events', 'Status', 'Action']} empty="No active organizers.">
+    <Table headings={['Student ID', 'Name', 'Section', 'Status', 'Action']} empty="No active organizers.">
       {active.map(organizer => <tr key={organizer.id}>
         <td>{organizer.id}</td>
         <td>{organizer.name}</td>
         <td>{organizer.section || '—'}</td>
-        <td>{organizer.assigned_events ?? 0}</td>
         <td><span className="pill on">Active</span></td>
         <td><button type="button" className="danger" disabled={busy} onClick={() => revoke(organizer)}>Revoke</button></td>
       </tr>)}

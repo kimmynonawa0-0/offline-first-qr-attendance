@@ -526,7 +526,7 @@ export default function AppScreen() {
     setError('');
     setConfirm({
       title: 'Delete event?',
-      message: `"${event.name}" will be permanently deleted${event.createdLocally ? ' from this device' : ' for every assigned organizer'}. This cannot be undone.`,
+      message: `"${event.name}" will be permanently deleted${event.createdLocally ? ' from this device' : ' for every organizer'}. This cannot be undone.`,
       action: () => run(async () => {
         if (event.createdLocally) {
           await update(current => deleteEvent(current, user, event.id));

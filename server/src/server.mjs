@@ -7,7 +7,7 @@ import { provisionRoster } from './roster.mjs';
 import { parseRosterFile } from './roster-file.mjs';
 import { validateManagedStudent } from './management-students.mjs';
 import { createManagerTemporaryPassword, managerAccountActionError, validateManagerAccount } from './management-managers.mjs';
-import { canCreateOrganizerEvent, canImportRoster, createOrganizerSessionToken, hashSessionToken, loginClientRoleError, organizerEventDeleteError, organizerEventAssigneeIds } from './auth.mjs';
+import { canCreateOrganizerEvent, canImportRoster, createOrganizerSessionToken, hashSessionToken, loginClientRoleError, organizerEventDeleteError } from './auth.mjs';
 import { normalizeEvent, normalizeEventTime } from './event-schedule.mjs';
 import { corsDecision, parseWebOrigins } from './cors.mjs';
 import { createManagerRecoveryCode, hashManagerRecoveryCode, managerRecoveryCodeMatches } from './manager-recovery.mjs';
@@ -481,21 +481,17 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'POST' && request.url === '/organizer/events') {
       const organizer = await organizerForRequest(request);
       if (!organizer) return send(401, { error: 'Your organizer session expired or was revoked. Log in again.' });
-      if (!canCreateOrganizerEvent(organizer)) return send(403, { error: organizer.access_level === 'manager' ? 'System managers create and assign events at /manager.' : 'Change your temporary password before creating events.' });
+      if (!canCreateOrganizerEvent(organizer)) return send(403, { error: organizer.access_level === 'manager' ? 'System managers create events at /manager.' : 'Change your temporary password before creating events.' });
       if (!validEvent(body.event)) return send(400, { error: 'Provide a valid event name, location, date, start time, and end time.' });
-      const activeOrganizers = await pool.query(`SELECT id, enabled, access_level FROM organizers
-        WHERE enabled = TRUE AND access_level = 'organizer'`);
-      const organizerIds = organizerEventAssigneeIds(organizer, activeOrganizers.rows);
       const event = normalizeEvent(body.event);
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
         await client.query('INSERT INTO events (id, name, location, date, time, end_time, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7)',
           [event.id.trim(), event.name.trim(), event.location.trim(), event.date.trim(), event.time.trim(), event.end.trim(), organizer.id]);
-        for (const id of organizerIds) await client.query('INSERT INTO event_organizers (event_id, organizer_id) VALUES ($1, $2)', [event.id.trim(), id]);
-        await writeAudit(client, organizer.id, 'event_created', event.id.trim(), { organizerIds });
+        await writeAudit(client, organizer.id, 'event_created', event.id.trim(), {});
         await client.query('COMMIT');
-        return send(201, { event: { ...event, organizers: organizerIds.length } });
+        return send(201, { event });
       } catch (error) { await client.query('ROLLBACK'); throw error; }
       finally { client.release(); }
     }
@@ -546,19 +542,14 @@ const server = http.createServer(async (request, response) => {
       if (organizer.access_level !== 'organizer') return send(403, { error: 'System manager accounts use the management website, not the scanning app.' });
       if (organizer.must_change_password) return send(403, { error: 'Change your temporary password before downloading the student roster.' });
       const result = await pool.query(`SELECT e.id, e.name, e.location, e.date, e.time, e.end_time AS "end",
-        e.created_by AS "createdBy",
-        (SELECT COALESCE(json_agg(json_build_object('id', assigned.id, 'name', assigned.name)), '[]')
-          FROM event_organizers links JOIN organizers assigned ON assigned.id = links.organizer_id
-          WHERE links.event_id = e.id AND assigned.enabled = TRUE) AS organizers
-        FROM events e JOIN event_organizers own ON own.event_id = e.id
-        WHERE own.organizer_id = $1 ORDER BY e.date, e.time, e.name`, [organizer.id]);
+        e.created_by AS "createdBy"
+        FROM events e ORDER BY e.date, e.time, e.name`);
       const students = await pool.query(`SELECT id, name, section FROM students
         WHERE btrim(id) <> '' AND btrim(name) <> '' AND btrim(section) <> '' ORDER BY id`);
       const attendance = await pool.query(`SELECT a.id, a.student_id, a.student_name, a.event_id, a.event_name,
         a.location, a.recorded_at, a.attendance_date, a.attendance_time, a.method,
         a.time_in_at, a.time_in_method, a.time_out_at, a.time_out_method
-        FROM attendance a JOIN event_organizers eo ON eo.event_id = a.event_id
-        WHERE eo.organizer_id = $1 ORDER BY a.recorded_at DESC`, [organizer.id]);
+        FROM attendance a ORDER BY a.recorded_at DESC`);
       return send(200, { events: result.rows.map(event => ({ ...event, attendees: [] })), students: students.rows, attendance: attendance.rows });
     }
     if (request.method === 'GET' && request.url === '/organizer/attendance') {
@@ -569,8 +560,7 @@ const server = http.createServer(async (request, response) => {
       const result = await pool.query(`SELECT a.id, a.student_id, a.student_name, a.event_id, a.event_name,
         a.location, a.recorded_at, a.method, a.attendance_date, a.attendance_time,
         a.time_in_at, a.time_in_method, a.time_out_at, a.time_out_method FROM attendance a
-        JOIN event_organizers eo ON eo.event_id = a.event_id
-        WHERE eo.organizer_id = $1 ORDER BY a.recorded_at DESC LIMIT 500`, [organizer.id]);
+        ORDER BY a.recorded_at DESC LIMIT 500`);
       return send(200, { records: result.rows });
     }
     if (request.method === 'GET' && request.url === '/management/overview') {
@@ -579,17 +569,13 @@ const server = http.createServer(async (request, response) => {
       if (!isManager(manager)) return send(403, { error: 'Only a system manager can use management tools.' });
       const [students, organizers, managers, events, attendance, audit] = await Promise.all([
         pool.query('SELECT id, name, section, email, must_change_password, created_at FROM students ORDER BY created_at, id'),
-        pool.query(`SELECT o.id, o.name, o.enabled, o.access_level,
-          (SELECT COUNT(*)::int FROM event_organizers eo WHERE eo.organizer_id = o.id) AS assigned_events
+        pool.query(`SELECT o.id, o.name, o.enabled, o.access_level, o.section
           FROM organizers o ORDER BY o.name, o.id`),
         pool.query(`SELECT id, name, enabled, must_change_password FROM organizers
           WHERE access_level = 'manager' ORDER BY (id = $1) DESC, name, id`, [MANAGER_USERNAME]),
         pool.query(`SELECT e.id, e.name, e.location, e.date, e.time, e.end_time AS "end",
-          COALESCE(json_agg(json_build_object('id', o.id, 'name', o.name)) FILTER (WHERE o.id IS NOT NULL), '[]') AS organizers,
           (SELECT COUNT(*)::int FROM attendance a WHERE a.event_id = e.id) AS attendance_count
-          FROM events e LEFT JOIN event_organizers eo ON eo.event_id = e.id
-          LEFT JOIN organizers o ON o.id = eo.organizer_id
-          GROUP BY e.id ORDER BY e.date DESC, e.time DESC`),
+          FROM events e ORDER BY e.date DESC, e.time DESC`),
         pool.query('SELECT COUNT(*)::int AS count FROM attendance'),
         pool.query(`SELECT a.id, a.actor_id, o.name AS actor_name, a.action, a.entity_id, a.details, a.created_at
           FROM management_audit a JOIN organizers o ON o.id = a.actor_id
@@ -971,27 +957,19 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'POST' && request.url === '/management/events') {
       const manager = await organizerForRequest(request);
       if (!manager) return send(401, { error: 'Sign in to the management website.' });
-      if (!isManager(manager)) return send(403, { error: 'Only a system manager can create and assign events.' });
-      if (!validEvent(body.event) || !Array.isArray(body.organizerIds) || body.organizerIds.length < 1) {
-        return send(400, { error: 'Provide a valid event and at least one active organizer.' });
+      if (!isManager(manager)) return send(403, { error: 'Only a system manager can create events.' });
+      if (!validEvent(body.event)) {
+        return send(400, { error: 'Provide a valid event name, location, date, start time, and end time.' });
       }
-      const ids = [...new Set(body.organizerIds.filter(id => typeof id === 'string'))];
-      if (ids.length !== body.organizerIds.length) return send(400, { error: 'Organizer assignments contain invalid or duplicate IDs.' });
+      const event = normalizeEvent(body.event);
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        const active = await client.query('SELECT id FROM organizers WHERE id = ANY($1::text[]) AND enabled = TRUE', [ids]);
-        if (active.rows.length !== ids.length) {
-          await client.query('ROLLBACK');
-          return send(400, { error: 'Every assigned organizer must have an active account.' });
-        }
-        const event = normalizeEvent(body.event);
         await client.query('INSERT INTO events (id, name, location, date, time, end_time, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7)',
           [event.id.trim(), event.name.trim(), event.location.trim(), event.date.trim(), event.time.trim(), event.end.trim(), manager.id]);
-        for (const id of ids) await client.query('INSERT INTO event_organizers (event_id, organizer_id) VALUES ($1, $2)', [event.id.trim(), id]);
-        await writeAudit(client, manager.id, 'event_created', event.id.trim(), { organizerIds: ids });
+        await writeAudit(client, manager.id, 'event_created', event.id.trim(), {});
         await client.query('COMMIT');
-        return send(201, { event: { ...event, organizers: ids.length } });
+        return send(201, { event });
       } catch (error) { await client.query('ROLLBACK'); throw error; }
       finally { client.release(); }
     }
@@ -1053,11 +1031,9 @@ const server = http.createServer(async (request, response) => {
     }
     const eventIds = [...new Set([...body.events.map(event => event.id), ...body.records.map(record => record.eventId)])];
     const studentIds = [...new Set(body.records.map(record => record.studentId))];
-    const events = eventIds.length ? await pool.query(isManager(organizer)
-      ? 'SELECT id, name, location, date, time, end_time AS "end" FROM events WHERE id = ANY($1::text[])'
-      : `SELECT e.id, e.name, e.location, e.date, e.time, e.end_time AS "end" FROM events e
-        JOIN event_organizers eo ON eo.event_id = e.id WHERE eo.organizer_id = $1 AND e.id = ANY($2::text[])`,
-    isManager(organizer) ? [eventIds] : [organizer.id, eventIds]) : { rows: [] };
+    const events = eventIds.length ? await pool.query(
+      'SELECT id, name, location, date, time, end_time AS "end" FROM events WHERE id = ANY($1::text[])',
+      [eventIds]) : { rows: [] };
     const availableEventIds = new Set(events.rows.map(event => event.id));
     const locallyCreated = body.events.filter(event => event.createdLocally === true).map(normalizeEvent);
     const unseenLocalIds = locallyCreated.map(event => event.id).filter(id => !availableEventIds.has(id));
@@ -1067,7 +1043,7 @@ const server = http.createServer(async (request, response) => {
       for (const id of unseenLocalIds) availableEventIds.add(id);
     }
     if (eventIds.some(id => !availableEventIds.has(id))) {
-      return send(403, { error: 'A synced event is missing or is not assigned to this organizer. Records remain saved on the device.' });
+      return send(403, { error: 'A synced event is missing from the server. Records remain saved on the device.' });
     }
     const students = studentIds.length
       ? await pool.query('SELECT id, name, section, email FROM students WHERE id = ANY($1::text[])', [studentIds])
