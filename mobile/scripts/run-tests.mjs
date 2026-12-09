@@ -12,6 +12,7 @@ const testFiles = [
   '../src/roster-upload-session.test.mjs',
   '../src/web-local-data.test.mjs',
   '../src/web-api-url.test.mjs',
+  '../src/roster.test.mjs',
 ];
 
 for (const testFile of testFiles) {

@@ -1,7 +1,15 @@
 import { requireAdmin } from './model.mjs';
 
 export const MAX_ROSTER_BYTES = 1024 * 1024;
+export const ROSTER_EXTENSIONS = Object.freeze(['csv', 'xlsx', 'xls']);
 const requireValue = (condition, message) => { if (!condition) throw new Error(message); };
+
+// Lowercase extension of a roster file name, or null when the type is unsupported.
+export function rosterExtension(name) {
+  const match = /\.([a-z0-9]+)$/i.exec(String(name ?? '').trim());
+  const extension = match?.[1].toLowerCase();
+  return extension && ROSTER_EXTENSIONS.includes(extension) ? extension : null;
+}
 
 // Support Excel's quoted commas, escaped quotes, and CRLF without coercing IDs.
 function csvRows(text) {

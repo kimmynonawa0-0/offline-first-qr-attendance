@@ -5,7 +5,7 @@ import { File } from 'expo-file-system';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, colors, ErrorText, LinkButton, Muted, Row, styles, Title } from './ui';
 import { useApp } from './state';
-import { importRoster, MAX_ROSTER_BYTES, parseRoster, rosterSummary } from './roster.mjs';
+import { importRoster, MAX_ROSTER_BYTES, parseRoster, rosterExtension, rosterSummary } from './roster.mjs';
 import { parseSpreadsheet } from './spreadsheet.mjs';
 import { loginStudentRemotely, uploadRosterToServer } from './remote-sync.mjs';
 import { authorizeRosterUpload } from './roster-upload-session.mjs';
@@ -30,7 +30,7 @@ export default function RosterImport() {
       const selected = await DocumentPicker.getDocumentAsync({ type: '*/*', multiple: false, copyToCacheDirectory: true, base64: false });
       if (selected.canceled) return;
       const asset = selected.assets[0];
-      const extension = asset.name?.match(/\.(csv|xlsx|xls)$/i)?.[1]?.toLowerCase();
+      const extension = rosterExtension(asset.name);
       if (!extension) throw new Error('Choose a .csv, .xlsx, or .xls roster.');
       if (asset.size > MAX_ROSTER_BYTES) throw new Error('Roster file must be no larger than 1 MB.');
       const file = Platform.OS === 'web' ? (asset.file || await (await fetch(asset.uri)).blob()) : new File(asset.uri);
