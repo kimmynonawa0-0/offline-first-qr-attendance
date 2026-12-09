@@ -21,7 +21,8 @@ NORWEScan PWA or mobile app, not a separate organizer website.
 ## Faculty roster
 
 The management website accepts **CSV UTF-8 (.csv)** and **Excel (.xlsx, .xls)**.
-The organizer PWA accepts the same formats from its Upload roster screen.
+The organizer PWA accepts the same formats from its Upload roster screen, and
+its file picker only offers those three extensions.
 Excel rosters must use the first worksheet and text-formatted Student IDs.
 
 ```csv
