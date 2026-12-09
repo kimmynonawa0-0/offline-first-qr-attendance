@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { passwordHashAsync } from './sync.mjs';
+import { isValidSection } from './section-format.mjs';
 
 export function validateRoster(students) {
   if (!Array.isArray(students) || students.length < 1 || students.length > 5000) {
@@ -16,6 +17,9 @@ export function validateRoster(students) {
     };
     if (row.id.length > 100 || row.name.length > 200 || row.section.length > 100 || /[\r\n\t]/.test(row.id + row.name + row.section)) {
       throw new Error(`Invalid student profile at row ${index + 2}.`);
+    }
+    if (!isValidSection(row.section)) {
+      throw new Error(`Row ${index + 2}: section must include the program, year level, and section code, e.g. BSCS-3C.`);
     }
     if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) throw new Error(`Invalid email at row ${index + 2}.`);
     if (ids.has(row.id)) throw new Error(`Duplicate student ID at row ${index + 2}.`);

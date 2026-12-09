@@ -17,3 +17,12 @@ test('manager student form rejects missing identity, invalid email, and control 
   assert.throws(() => validateManagedStudent({ id: '23-00001', name: 'Miko', section: 'BSCS-3C', email: 'not-an-email' }), /valid email/);
   assert.throws(() => validateManagedStudent({ id: '23-00001', name: 'Miko\nOther', section: 'BSCS-3C' }), /line breaks/);
 });
+
+test('manager student form requires a program, year level, and section code', () => {
+  for (const section of ['BSCS-3C', 'BSIT 2A', 'BS Computer Science-4B']) {
+    assert.equal(validateManagedStudent({ id: '23-00001', name: 'Miko', section }).section, section);
+  }
+  for (const section of ['BSCS-3', 'Special Section', 'OFFICE', 'BSCS 3 0']) {
+    assert.throws(() => validateManagedStudent({ id: '23-00001', name: 'Miko', section }), /program, year level, and section code/);
+  }
+});

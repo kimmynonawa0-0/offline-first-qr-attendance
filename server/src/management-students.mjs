@@ -1,3 +1,5 @@
+import { isValidSection } from './section-format.mjs';
+
 export function validateManagedStudent(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new Error('Student details must be provided.');
@@ -18,6 +20,9 @@ export function validateManagedStudent(input) {
   }
   if (/[\r\n\t]/.test(student.id + student.name + student.section)) {
     throw new Error('Student fields cannot contain line breaks or tabs.');
+  }
+  if (!isValidSection(student.section)) {
+    throw new Error('Section must include the program, year level, and section code, e.g. BSCS-3C.');
   }
   if (student.email && (student.email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(student.email))) {
     throw new Error('Enter a valid email address.');

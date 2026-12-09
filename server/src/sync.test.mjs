@@ -94,9 +94,10 @@ test('duplicate organizer scans converge in one sync transaction', async () => {
 });
 
 test('roster validation rejects duplicate IDs and malformed rows', () => {
-  assert.deepEqual(validateRoster([{ id: '001', name: 'A', section: 'S' }]), [{ id: '001', name: 'A', section: 'S', email: '' }]);
-  assert.throws(() => validateRoster([{ id: '1', name: 'A', section: 'S' }, { id: '1', name: 'B', section: 'S' }]), /Duplicate student ID/);
-  assert.throws(() => validateRoster([{ id: '1', name: '', section: 'S' }]), /Invalid student profile/);
+  assert.deepEqual(validateRoster([{ id: '001', name: 'A', section: 'BSCS-3C' }]), [{ id: '001', name: 'A', section: 'BSCS-3C', email: '' }]);
+  assert.throws(() => validateRoster([{ id: '1', name: 'A', section: 'BSCS-3C' }, { id: '1', name: 'B', section: 'BSCS-3C' }]), /Duplicate student ID/);
+  assert.throws(() => validateRoster([{ id: '1', name: '', section: 'BSCS-3C' }]), /Invalid student profile/);
+  assert.throws(() => validateRoster([{ id: '1', name: 'A', section: 'S' }]), /Row 2: section must include the program, year level, and section code/);
 });
 
 test('roster provisioning rejects student IDs reserved for administrators', async () => {
@@ -107,7 +108,7 @@ test('roster provisioning rejects student IDs reserved for administrators', asyn
     throw new Error(`Unexpected query: ${sql}`);
   } };
   await assert.rejects(
-    provisionRoster(client, [{ id: 'registrar', name: 'University Registrar', section: 'OFFICE' }]),
+    provisionRoster(client, [{ id: 'registrar', name: 'University Registrar', section: 'BSCS-4A' }]),
     /Invalid roster: registrar is reserved for system administrator accounts/,
   );
   assert.equal(calls.length, 1);
@@ -144,7 +145,7 @@ test('roster provisions salted section passwords and never resets existing accou
   assert.equal(passwordMatches('BSCS-3C', student.password_salt, student.password_hash), true);
   student.password_hash = passwordHash('new password', 'existing-salt');
   student.name = 'Edited locally';
-  const second = await provisionRoster(client, [{ id: '001', name: 'A changed', section: 'NEW' }]);
+  const second = await provisionRoster(client, [{ id: '001', name: 'A changed', section: 'BSIT-2A' }]);
   assert.deepEqual(second, { added: 0, skipped: 1 });
   assert.equal(passwordMatches('new password', 'existing-salt', student.password_hash), true);
   assert.equal(student.name, 'Edited locally');
