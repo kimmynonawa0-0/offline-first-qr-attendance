@@ -173,3 +173,14 @@ test('admin can preview an Excel roster through the file picker', async ({ page 
   await expect(page.getByRole('button', { name: 'Upload roster to server' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel import' }).click();
 });
+
+test('organizer roster picker only offers CSV and Excel files', async ({ page }) => {
+  await page.goto('/');
+  await login(page, '23-02330', 'BSCS-3C');
+  await changePassword(page);
+  await page.getByRole('button', { name: 'Upload roster', exact: true }).click();
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Choose roster file', exact: true }).click();
+  const chooser = await chooserPromise;
+  expect(await chooser.element().getAttribute('accept')).toBe('.csv,.xlsx,.xls');
+});
